@@ -1,0 +1,6 @@
+{
+  "name": "BTC MARKET PULSE",
+  "description": "Professional 24/7 international financial market broadcast screen featuring interactive live TradingView charts, global market ticker, and real-time headlines.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #06090F;
+  --color-navy-deep: #0A101D;
+  --color-navy-panel: #0D1526;
+  --color-navy-border: #1A2438;
+  --color-gold: #D4AF37;
+  --color-gold-bright: #E8CA68;
+  --color-broadcast-live: #DC2626;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #06090F;
+    color: #F8FAFC;
+    font-family: var(--font-sans);
+    overflow: hidden;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal market strips on narrower viewports */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Ensure TradingView widget containers always fill their broadcast frame */
+.tv-chart-host,
+.tv-chart-host > div,
+.tv-chart-host iframe {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Subtle broadcast headline fade animation */
+@keyframes headlineEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-headline-enter {
+  animation: headlineEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-headline-enter {
+    animation: none;
+  }
+}
