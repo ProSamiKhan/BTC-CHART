@@ -93,15 +93,32 @@ export function SignalCandlestickChart({
   const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const tradeZonePrimitiveRef = useRef<TradeZonePrimitive | null>(null);
   const countdownPrimitiveRef = useRef<CandleCountdownPrimitive | null>(null);
+  const RIGHT_OFFSET_RATIO = 0.38;
+  const DEFAULT_VISIBLE_SPAN = 105;
+  const RIGHT_OFFSET_BARS = Math.round(DEFAULT_VISIBLE_SPAN * RIGHT_OFFSET_RATIO); // ~40 bars (~38% right breathing room)
+
   const activePriceLinesRef = useRef<IPriceLine[]>([]);
+  const activeSetupBoundsRef = useRef<{ min: number; max: number } | null>(null);
   const hasFittedInitialRangeRef = useRef(false);
+  const isAutoFollowRef = useRef(true);
+  const isProgrammaticRangeRef = useRef(false);
+  const visibleSpanRef = useRef(DEFAULT_VISIBLE_SPAN);
+  const candleCountRef = useRef(0);
+  const lastAnchoredBarTimeRef = useRef<number | null>(null);
+  const isPureChartModeRef = useRef(isPureChartMode);
 
   const [showEmas, setShowEmas] = useState(true);
   const [hoveredBar, setHoveredBar] = useState<CrosshairReadout | null>(null);
 
-  // Reset initial viewport fit when switching symbol or timeframe
+  useEffect(() => {
+    isPureChartModeRef.current = isPureChartMode;
+  }, [isPureChartMode]);
+
+  // Reset initial viewport fit and re-lock auto-follow when switching symbol or timeframe
   useEffect(() => {
     hasFittedInitialRangeRef.current = false;
+    isAutoFollowRef.current = true;
+    lastAnchoredBarTimeRef.current = null;
   }, [symbol, interval]);
 
   // Initialize Lightweight Charts v5 instance once
@@ -136,14 +153,16 @@ export function SignalCandlestickChart({
       },
       rightPriceScale: {
         borderColor: '#1A2438',
-        scaleMargins: { top: 0.12, bottom: 0.12 },
+        autoScale: true,
+        scaleMargins: { top: 0.18, bottom: 0.24 },
       },
       timeScale: {
         borderColor: '#1A2438',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 16,
+        rightOffset: RIGHT_OFFSET_BARS,
         barSpacing: 8,
+        shiftVisibleRangeOnNewBar: true,
       },
       handleScroll: {
         mouseWheel: true,
@@ -165,6 +184,18 @@ export function SignalCandlestickChart({
       borderDownColor: '#EF4444',
       wickUpColor: '#10B981',
       wickDownColor: '#EF4444',
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+        const res = original();
+        const bounds = activeSetupBoundsRef.current;
+        if (!res || !bounds) return res;
+        return {
+          ...res,
+          priceRange: {
+            minValue: Math.min(res.priceRange.minValue, bounds.min),
+            maxValue: Math.max(res.priceRange.maxValue, bounds.max),
+          },
+        };
+      },
     });
 
     const emaFastSeries = chart.addSeries(LineSeries, {
@@ -228,6 +259,30 @@ export function SignalCandlestickChart({
 
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
+    const handleVisibleLogicalRangeChange = (
+      range: { from: number; to: number } | null
+    ) => {
+      if (isProgrammaticRangeRef.current || !range) return;
+      const totalBars = candleCountRef.current;
+      if (totalBars === 0) return;
+
+      const span = range.to - range.from;
+      if (Number.isFinite(span) && span >= 20 && span <= 260) {
+        visibleSpanRef.current = span;
+      }
+
+      // In Pure Chart broadcast mode keep auto-follow locked; in normal mode pause only if user scrolls left into history
+      if (isPureChartModeRef.current) {
+        isAutoFollowRef.current = true;
+      } else {
+        isAutoFollowRef.current = range.to >= totalBars - 3;
+      }
+    };
+
+    chart
+      .timeScale()
+      .subscribeVisibleLogicalRangeChange(handleVisibleLogicalRangeChange);
+
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -248,6 +303,9 @@ export function SignalCandlestickChart({
       window.clearInterval(countdownTimer);
       resizeObserver.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
+      chart
+        .timeScale()
+        .unsubscribeVisibleLogicalRangeChange(handleVisibleLogicalRangeChange);
       candleSeries.detachPrimitive(zonePrimitive);
       candleSeries.detachPrimitive(countdownPrimitive);
       chart.remove();
@@ -375,12 +433,33 @@ export function SignalCandlestickChart({
     const intervalSeconds =
       MTF_INTERVALS.find((m) => m.interval === interval)?.seconds ?? 900;
 
+    if (analysis.activeSetup) {
+      const { levels } = analysis.activeSetup;
+      activeSetupBoundsRef.current = {
+        min: Math.min(levels.stopLoss, levels.tp3, levels.entry),
+        max: Math.max(levels.stopLoss, levels.tp3, levels.entry),
+      };
+    } else {
+      activeSetupBoundsRef.current = null;
+    }
+
+    const activeLevelPrices = analysis.activeSetup
+      ? [
+          analysis.activeSetup.levels.stopLoss,
+          analysis.activeSetup.levels.entry,
+          analysis.activeSetup.levels.tp1,
+          analysis.activeSetup.levels.tp2,
+          analysis.activeSetup.levels.tp3,
+        ]
+      : [];
+
     zonePrimitive.setSetup(analysis.activeSetup, latestTime);
     countdownPrimitiveRef.current?.setCandle(
       latestBar
         ? { time: latestBar.time, open: latestBar.open, close: latestBar.close }
         : null,
-      intervalSeconds
+      intervalSeconds,
+      activeLevelPrices
     );
 
     if (analysis.activeSetup) {
@@ -406,15 +485,59 @@ export function SignalCandlestickChart({
       }
     }
 
-    if (!hasFittedInitialRangeRef.current && candles.length > 10) {
-      const visibleBars = Math.min(115, candles.length);
-      chart.timeScale().setVisibleLogicalRange({
-        from: candles.length - visibleBars,
-        to: candles.length + 14,
-      });
+    const prevCandleCount = candleCountRef.current;
+    candleCountRef.current = candles.length;
+
+    const isNewCandle =
+      latestTime !== null && latestTime !== lastAnchoredBarTimeRef.current;
+    const shouldAnchorLiveEdge =
+      candles.length > 10 &&
+      (!hasFittedInitialRangeRef.current ||
+        ((isAutoFollowRef.current || isPureChartMode) &&
+          (isNewCandle || candles.length !== prevCandleCount)));
+
+    if (shouldAnchorLiveEdge) {
+      const span = Math.min(
+        Math.max(visibleSpanRef.current, 30),
+        Math.max(candles.length + RIGHT_OFFSET_BARS, DEFAULT_VISIBLE_SPAN)
+      );
+      const rightSpace = Math.max(24, Math.round(span * RIGHT_OFFSET_RATIO));
+      const to = candles.length - 1 + rightSpace;
+      const from = to - span;
+
+      isProgrammaticRangeRef.current = true;
+      chart.timeScale().setVisibleLogicalRange({ from, to });
+      chart.priceScale('right').applyOptions({ autoScale: true });
+      isProgrammaticRangeRef.current = false;
+
       hasFittedInitialRangeRef.current = true;
+      lastAnchoredBarTimeRef.current = latestTime;
+      zonePrimitive.updateAllViews();
+      countdownPrimitiveRef.current?.updateAllViews();
     }
-  }, [candles, analysis, showEmas, interval]);
+  }, [candles, analysis, showEmas, interval, isPureChartMode]);
+
+  // Whenever Pure Chart mode is enabled, re-lock auto-follow and align live edge immediately
+  useEffect(() => {
+    if (!isPureChartMode) return;
+    const chart = chartApiRef.current;
+    if (!chart || candles.length <= 10) return;
+
+    isAutoFollowRef.current = true;
+    const span = Math.min(
+      Math.max(visibleSpanRef.current, 30),
+      Math.max(candles.length + RIGHT_OFFSET_BARS, DEFAULT_VISIBLE_SPAN)
+    );
+    const rightSpace = Math.max(24, Math.round(span * RIGHT_OFFSET_RATIO));
+    const to = candles.length - 1 + rightSpace;
+    const from = to - span;
+
+    isProgrammaticRangeRef.current = true;
+    chart.timeScale().setVisibleLogicalRange({ from, to });
+    chart.priceScale('right').applyOptions({ autoScale: true });
+    isProgrammaticRangeRef.current = false;
+    lastAnchoredBarTimeRef.current = candles[candles.length - 1]?.time ?? null;
+  }, [isPureChartMode, candles.length]);
 
   const latestCandle = candles[candles.length - 1] ?? null;
   const prevCandle = candles.length >= 2 ? candles[candles.length - 2] : null;
@@ -431,11 +554,18 @@ export function SignalCandlestickChart({
   const handleResetView = () => {
     const chart = chartApiRef.current;
     if (!chart || candles.length === 0) return;
-    const visibleBars = Math.min(115, candles.length);
-    chart.timeScale().setVisibleLogicalRange({
-      from: candles.length - visibleBars,
-      to: candles.length + 14,
-    });
+    isAutoFollowRef.current = true;
+    visibleSpanRef.current = DEFAULT_VISIBLE_SPAN;
+    const span = Math.min(DEFAULT_VISIBLE_SPAN, candles.length + RIGHT_OFFSET_BARS);
+    const rightSpace = Math.max(24, Math.round(span * RIGHT_OFFSET_RATIO));
+    const to = candles.length - 1 + rightSpace;
+    const from = to - span;
+
+    isProgrammaticRangeRef.current = true;
+    chart.timeScale().setVisibleLogicalRange({ from, to });
+    chart.priceScale('right').applyOptions({ autoScale: true });
+    isProgrammaticRangeRef.current = false;
+    lastAnchoredBarTimeRef.current = candles[candles.length - 1]?.time ?? null;
   };
 
   return (

@@ -11,6 +11,7 @@ interface CountdownDrawState {
   priceY: number;
   label: string;
   isBullish: boolean;
+  shiftLeftForTag: boolean;
 }
 
 function formatCountdown(remainingSec: number, intervalSeconds: number): string {
@@ -50,8 +51,9 @@ class CountdownRenderer implements IPrimitivePaneRenderer {
       const boxWidth = textWidth + padX * 2;
       const boxHeight = 19;
 
-      // Anchor cleanly on the right edge directly beneath the live candle price level
-      const boxX = Math.max(6, mediaSize.width - boxWidth - 6);
+      // Anchor cleanly on the right edge, shifting neatly left if an SL/TP tag sits at the same height
+      const rightMargin = state.shiftLeftForTag ? 152 : 6;
+      const boxX = Math.max(6, mediaSize.width - boxWidth - rightMargin);
       const desiredY = state.priceY + 12;
       const clampedY = Math.max(
         8,
@@ -99,6 +101,7 @@ export class CandleCountdownPrimitive implements ISeriesPrimitive<Time> {
   private attachedParam: SeriesAttachedParameter<Time> | null = null;
   private latestCandle: { time: number; open: number; close: number } | null = null;
   private intervalSeconds = 900;
+  private avoidPrices: number[] = [];
   private drawState: CountdownDrawState | null = null;
   private readonly view: CountdownPaneView;
 
@@ -118,10 +121,12 @@ export class CandleCountdownPrimitive implements ISeriesPrimitive<Time> {
 
   setCandle(
     candle: { time: number; open: number; close: number } | null,
-    intervalSeconds: number
+    intervalSeconds: number,
+    avoidPrices: number[] = []
   ): void {
     this.latestCandle = candle;
     this.intervalSeconds = intervalSeconds;
+    this.avoidPrices = avoidPrices;
     this.updateAllViews();
     this.attachedParam?.requestUpdate();
   }
@@ -146,6 +151,16 @@ export class CandleCountdownPrimitive implements ISeriesPrimitive<Time> {
       return;
     }
 
+    const countdownCenterY = priceY + 21;
+    let shiftLeftForTag = false;
+    for (const lvlPrice of this.avoidPrices) {
+      const lvlY = this.attachedParam.series.priceToCoordinate(lvlPrice);
+      if (lvlY !== null && Math.abs(countdownCenterY - lvlY) < 22) {
+        shiftLeftForTag = true;
+        break;
+      }
+    }
+
     const nowSec = Math.floor(Date.now() / 1000);
     const barCloseSec = this.latestCandle.time + this.intervalSeconds;
     const remainingSec = Math.max(0, barCloseSec - nowSec);
@@ -154,6 +169,7 @@ export class CandleCountdownPrimitive implements ISeriesPrimitive<Time> {
       priceY,
       label: formatCountdown(remainingSec, this.intervalSeconds),
       isBullish: this.latestCandle.close >= this.latestCandle.open,
+      shiftLeftForTag,
     };
   }
 

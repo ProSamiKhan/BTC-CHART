@@ -17,11 +17,51 @@ import { TradingViewChart } from './components/TradingViewChart';
 import { SignalCandlestickChart } from './components/SignalCandlestickChart';
 import { SignalInspectorPanel } from './components/SignalInspectorPanel';
 
+function readInitialUrlParams(): {
+  market: MarketInstrument;
+  timeframe: TimeframeOption;
+  pure: boolean;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const symbolParam = params.get('symbol')?.toLowerCase();
+    const tfParam = params.get('tf')?.toLowerCase();
+    const pureParam = params.get('pure');
+
+    const market =
+      (symbolParam &&
+        MARKETS.find(
+          (m) =>
+            m.id.toLowerCase() === symbolParam ||
+            m.label.toLowerCase() === symbolParam ||
+            m.signalSymbol?.toLowerCase() === symbolParam
+        )) ||
+      DEFAULT_MARKET;
+
+    const timeframe =
+      (tfParam &&
+        TIMEFRAMES.find(
+          (tf) =>
+            tf.id.toLowerCase() === tfParam ||
+            tf.label.toLowerCase() === tfParam ||
+            tf.mtfInterval?.toLowerCase() === tfParam
+        )) ||
+      DEFAULT_TIMEFRAME;
+
+    const pure = pureParam === '1' || pureParam === 'true';
+    return { market, timeframe, pure };
+  } catch {
+    return { market: DEFAULT_MARKET, timeframe: DEFAULT_TIMEFRAME, pure: false };
+  }
+}
+
 export default function App() {
+  const initialParams = useMemo(() => readInitialUrlParams(), []);
   const [selectedCategory, setSelectedCategory] = useState<MarketCategory>('All');
-  const [activeMarket, setActiveMarket] = useState<MarketInstrument>(DEFAULT_MARKET);
-  const [activeTimeframe, setActiveTimeframe] =
-    useState<TimeframeOption>(DEFAULT_TIMEFRAME);
+  const [activeMarket, setActiveMarket] = useState<MarketInstrument>(initialParams.market);
+  const [activeTimeframe, setActiveTimeframe] = useState<TimeframeOption>(
+    initialParams.timeframe
+  );
   const [useAltFeed, setUseAltFeed] = useState(false);
   const [chartViewMode, setChartViewMode] = useState<ChartViewMode>('signals');
   const [showInspectorPanel, setShowInspectorPanel] = useState(true);
@@ -29,7 +69,7 @@ export default function App() {
   const [strategyConfig, setStrategyConfig] = useState<StrategyConfig>(
     DEFAULT_STRATEGY_CONFIG
   );
-  const [isCleanMode, setIsCleanMode] = useState(false);
+  const [isCleanMode, setIsCleanMode] = useState(initialParams.pure);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const visibleMarkets = useMemo(() => {
