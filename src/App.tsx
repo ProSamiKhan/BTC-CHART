@@ -257,9 +257,11 @@ export default function App() {
             <SignalInspectorPanel
               symbol={activeMarket.signalSymbol}
               analysis={signalEngine.analysis}
+              persistedHistory={signalEngine.persistedHistory}
               config={strategyConfig}
               isDataUnavailable={isSignalUnavailable}
               onUpdateConfig={setStrategyConfig}
+              onClearHistory={signalEngine.clearHistory}
               onClose={() => setShowInspectorPanel(false)}
             />
           )}

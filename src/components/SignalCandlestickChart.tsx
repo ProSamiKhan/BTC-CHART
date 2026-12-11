@@ -15,12 +15,13 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { AlertTriangle, Layers, RefreshCw, RotateCcw } from 'lucide-react';
-import type { MtfInterval, OhlcvCandle } from '../services/ohlcvService';
+import { MTF_INTERVALS, type MtfInterval, type OhlcvCandle } from '../services/ohlcvService';
 import type {
   MtfTrendItem,
   TechnicalAnalysisResult,
 } from '../engine/taEngine';
 import { TradeZonePrimitive } from './TradeZonePrimitive';
+import { CandleCountdownPrimitive } from './CandleCountdownPrimitive';
 import { MtfTrendHud } from './MtfTrendHud';
 
 interface SignalCandlestickChartProps {
@@ -91,6 +92,7 @@ export function SignalCandlestickChart({
   const emaSlowSeriesRef = useRef<ISeriesApi<'Line', Time> | null>(null);
   const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const tradeZonePrimitiveRef = useRef<TradeZonePrimitive | null>(null);
+  const countdownPrimitiveRef = useRef<CandleCountdownPrimitive | null>(null);
   const activePriceLinesRef = useRef<IPriceLine[]>([]);
   const hasFittedInitialRangeRef = useRef(false);
 
@@ -183,7 +185,9 @@ export function SignalCandlestickChart({
 
     const markersPlugin = createSeriesMarkers(candleSeries, []);
     const zonePrimitive = new TradeZonePrimitive();
+    const countdownPrimitive = new CandleCountdownPrimitive();
     candleSeries.attachPrimitive(zonePrimitive);
+    candleSeries.attachPrimitive(countdownPrimitive);
 
     chartApiRef.current = chart;
     candleSeriesRef.current = candleSeries;
@@ -191,6 +195,7 @@ export function SignalCandlestickChart({
     emaSlowSeriesRef.current = emaSlowSeries;
     markersPluginRef.current = markersPlugin;
     tradeZonePrimitiveRef.current = zonePrimitive;
+    countdownPrimitiveRef.current = countdownPrimitive;
 
     const handleCrosshairMove = (
       param: Parameters<Parameters<IChartApi['subscribeCrosshairMove']>[0]>[0]
@@ -230,14 +235,21 @@ export function SignalCandlestickChart({
       if (width > 0 && height > 0) {
         chart.applyOptions({ width: Math.floor(width), height: Math.floor(height) });
         zonePrimitive.updateAllViews();
+        countdownPrimitive.updateAllViews();
       }
     });
     resizeObserver.observe(container);
 
+    const countdownTimer = window.setInterval(() => {
+      countdownPrimitive.tick();
+    }, 1000);
+
     return () => {
+      window.clearInterval(countdownTimer);
       resizeObserver.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       candleSeries.detachPrimitive(zonePrimitive);
+      candleSeries.detachPrimitive(countdownPrimitive);
       chart.remove();
       chartApiRef.current = null;
       candleSeriesRef.current = null;
@@ -245,6 +257,7 @@ export function SignalCandlestickChart({
       emaSlowSeriesRef.current = null;
       markersPluginRef.current = null;
       tradeZonePrimitiveRef.current = null;
+      countdownPrimitiveRef.current = null;
       activePriceLinesRef.current = [];
     };
   }, []);
@@ -357,8 +370,18 @@ export function SignalCandlestickChart({
     }
     activePriceLinesRef.current = [];
 
-    const latestTime = candles[candles.length - 1]?.time ?? null;
+    const latestBar = candles[candles.length - 1] ?? null;
+    const latestTime = latestBar?.time ?? null;
+    const intervalSeconds =
+      MTF_INTERVALS.find((m) => m.interval === interval)?.seconds ?? 900;
+
     zonePrimitive.setSetup(analysis.activeSetup, latestTime);
+    countdownPrimitiveRef.current?.setCandle(
+      latestBar
+        ? { time: latestBar.time, open: latestBar.open, close: latestBar.close }
+        : null,
+      intervalSeconds
+    );
 
     if (analysis.activeSetup) {
       const { levels } = analysis.activeSetup;
@@ -391,7 +414,7 @@ export function SignalCandlestickChart({
       });
       hasFittedInitialRangeRef.current = true;
     }
-  }, [candles, analysis, showEmas]);
+  }, [candles, analysis, showEmas, interval]);
 
   const latestCandle = candles[candles.length - 1] ?? null;
   const prevCandle = candles.length >= 2 ? candles[candles.length - 2] : null;

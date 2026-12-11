@@ -7,6 +7,12 @@ import {
   type OhlcvCandle,
 } from '../services/ohlcvService';
 import {
+  clearPersistedHistory,
+  loadPersistedHistory,
+  syncSignalsToHistory,
+  type PersistedSignalEntry,
+} from '../services/signalHistoryStore';
+import {
   evaluateTimeframeTrend,
   runTechnicalAnalysis,
   type MtfTrendItem,
@@ -28,9 +34,11 @@ export interface SignalEngineState {
   isLoading: boolean;
   error: string | null;
   analysis: TechnicalAnalysisResult;
+  persistedHistory: PersistedSignalEntry[];
   mtfTrends: MtfTrendItem[];
   isLoadingMtf: boolean;
   retry: () => void;
+  clearHistory: () => void;
 }
 
 const INITIAL_MTF_TRENDS: MtfTrendItem[] = MTF_INTERVALS.map((m) => ({
@@ -54,6 +62,9 @@ export function useSignalEngine({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [persistedHistory, setPersistedHistory] = useState<PersistedSignalEntry[]>(
+    () => loadPersistedHistory()
+  );
 
   // Cache MTF raw candles per timeframe so changing StrategyConfig updates all 10 trends instantly
   const [mtfCandleMap, setMtfCandleMap] = useState<
@@ -65,6 +76,11 @@ export function useSignalEngine({
 
   const retry = useCallback(() => {
     setReloadNonce((n) => n + 1);
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    clearPersistedHistory();
+    setPersistedHistory([]);
   }, []);
 
   // 1. Primary active chart OHLCV load + real-time WebSocket stream + resilient REST fallback poll
@@ -116,7 +132,6 @@ export function useSignalEngine({
           }
           if (incoming.time > last.time) {
             const next = prev.slice();
-            // Mark previous candle closed when a new candle opens
             next[next.length - 1] = { ...last, isClosed: true };
             next.push(incoming);
             return next.length > 320 ? next.slice(next.length - 320) : next;
@@ -130,7 +145,6 @@ export function useSignalEngine({
       }
     );
 
-    // Periodic REST sync (fast 15s when WS disconnected, gentle 90s when WS connected to stay drift-free 24/7)
     const pollTimer = window.setInterval(() => {
       if (!isWsConnectedRef.current) {
         void loadPrimary(false);
@@ -200,7 +214,16 @@ export function useSignalEngine({
     [candles, interval, config]
   );
 
-  // 4. Live 10-Timeframe Trend Matrix (synchronizes active timeframe with live candle array)
+  // 4. Maintain persistent Signal History ledger & live TP/SL outcome updates
+  useEffect(() => {
+    if (!enabled || !symbol || candles.length === 0) return;
+    const latestCandle = candles[candles.length - 1] ?? null;
+    setPersistedHistory((prev) =>
+      syncSignalsToHistory(prev, symbol, interval, analysis.history, latestCandle)
+    );
+  }, [enabled, symbol, interval, analysis.history, candles]);
+
+  // 5. Live 10-Timeframe Trend Matrix (synchronizes active timeframe with live candle array)
   const mtfTrends = useMemo<MtfTrendItem[]>(() => {
     if (!enabled || !symbol) return INITIAL_MTF_TRENDS;
 
@@ -232,8 +255,10 @@ export function useSignalEngine({
     isLoading,
     error,
     analysis,
+    persistedHistory,
     mtfTrends,
     isLoadingMtf,
     retry,
+    clearHistory,
   };
 }

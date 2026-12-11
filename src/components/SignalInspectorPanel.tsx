@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
+  Download,
   History,
   Sliders,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -13,15 +15,22 @@ import {
   type StrategyConfig,
   type TechnicalAnalysisResult,
 } from '../engine/taEngine';
+import {
+  buildSignalHistoryCsv,
+  type PersistedSignalEntry,
+} from '../services/signalHistoryStore';
 
 type InspectorTab = 'signal' | 'history' | 'strategy';
+type HistoryScope = 'current' | 'all';
 
 interface SignalInspectorPanelProps {
   symbol: string;
   analysis: TechnicalAnalysisResult;
+  persistedHistory: PersistedSignalEntry[];
   config: StrategyConfig;
   isDataUnavailable: boolean;
   onUpdateConfig: (next: StrategyConfig) => void;
+  onClearHistory: () => void;
   onClose: () => void;
 }
 
@@ -80,12 +89,54 @@ function getOutcomeDisplay(status: SignalOutcomeStatus): {
 export function SignalInspectorPanel({
   symbol,
   analysis,
+  persistedHistory,
   config,
   isDataUnavailable,
   onUpdateConfig,
+  onClearHistory,
   onClose,
 }: SignalInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('signal');
+  const [historyScope, setHistoryScope] = useState<HistoryScope>('current');
+
+  const scopedHistory = useMemo(() => {
+    if (historyScope === 'all') return persistedHistory;
+    return persistedHistory.filter(
+      (item) => item.symbol === symbol && item.timeframe === analysis.timeframe
+    );
+  }, [persistedHistory, historyScope, symbol, analysis.timeframe]);
+
+  const historySummary = useMemo(() => {
+    let tpHit = 0;
+    let slHit = 0;
+    let open = 0;
+    for (const item of scopedHistory) {
+      if (
+        item.status === 'TP1_HIT' ||
+        item.status === 'TP2_HIT' ||
+        item.status === 'TP3_HIT'
+      ) {
+        tpHit += 1;
+      } else if (item.status === 'SL_HIT') {
+        slHit += 1;
+      } else if (item.status === 'ACTIVE') {
+        open += 1;
+      }
+    }
+    return { total: scopedHistory.length, tpHit, slHit, open };
+  }, [scopedHistory]);
+
+  const handleExportCsv = () => {
+    if (scopedHistory.length === 0) return;
+    const csv = buildSignalHistoryCsv(scopedHistory);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `btc-market-pulse-signals-${symbol.toLowerCase()}-${analysis.timeframe}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const updateNumericField = (
     field: keyof StrategyConfig,
@@ -139,7 +190,7 @@ export function SignalInspectorPanel({
             { id: 'signal', label: 'Signal', Icon: Activity },
             {
               id: 'history',
-              label: `History (${analysis.history.length})`,
+              label: `History (${scopedHistory.length})`,
               Icon: History,
             },
             { id: 'strategy', label: 'Rules', Icon: Sliders },
@@ -364,29 +415,102 @@ export function SignalInspectorPanel({
 
         {activeTab === 'history' && (
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Observed in live candle window</span>
-              <span className="font-mono tabular-nums">{analysis.history.length} total</span>
+            {/* Scope Switcher + Export / Clear Controls */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-0.5 rounded-[2px] border border-[#172135] bg-[#060A14] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setHistoryScope('current')}
+                  className={`rounded-[2px] px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                    historyScope === 'current'
+                      ? 'bg-[#172238] text-[#E8CA68]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {symbol} {analysis.timeframe.toUpperCase()}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryScope('all')}
+                  className={`rounded-[2px] px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                    historyScope === 'all'
+                      ? 'bg-[#172238] text-[#E8CA68]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  All Saved ({persistedHistory.length})
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={scopedHistory.length === 0}
+                  title="Download recorded signal history as CSV"
+                  className="inline-flex h-6 items-center gap-1 rounded-[2px] border border-[#1E2B44] bg-[#060A14] px-1.5 text-[10px] font-medium text-slate-300 transition-colors hover:border-[#D4AF37]/60 hover:text-[#E8CA68] disabled:opacity-40"
+                >
+                  <Download className="h-3 w-3" aria-hidden="true" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearHistory}
+                  disabled={persistedHistory.length === 0}
+                  title="Clear saved signal history"
+                  aria-label="Clear saved signal history"
+                  className="flex h-6 w-6 items-center justify-center rounded-[2px] border border-[#1E2B44] bg-[#060A14] text-slate-400 transition-colors hover:border-red-500/60 hover:text-red-400 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
-            {isDataUnavailable ? (
+            {/* Factual Recorded Outcome Counters */}
+            <div className="grid grid-cols-4 gap-1 border-y border-[#1A2438] py-2 text-center font-mono tabular-nums">
+              <div>
+                <div className="text-[9.5px] text-slate-500">LOGGED</div>
+                <div className="text-xs font-semibold text-slate-200">
+                  {historySummary.total}
+                </div>
+              </div>
+              <div>
+                <div className="text-[9.5px] text-slate-500">TP HIT</div>
+                <div className="text-xs font-semibold text-emerald-400">
+                  {historySummary.tpHit}
+                </div>
+              </div>
+              <div>
+                <div className="text-[9.5px] text-slate-500">SL HIT</div>
+                <div className="text-xs font-semibold text-red-400">
+                  {historySummary.slHit}
+                </div>
+              </div>
+              <div>
+                <div className="text-[9.5px] text-slate-500">OPEN</div>
+                <div className="text-xs font-semibold text-[#E8CA68]">
+                  {historySummary.open}
+                </div>
+              </div>
+            </div>
+
+            {isDataUnavailable && scopedHistory.length === 0 ? (
               <p className="text-xs text-slate-400">
                 SIGNAL UNAVAILABLE — live OHLCV history cannot be loaded.
               </p>
-            ) : analysis.history.length === 0 ? (
+            ) : scopedHistory.length === 0 ? (
               <p className="text-xs text-slate-400">
-                No confirmed BUY or SELL signals matched the current strategy thresholds in the
-                fetched candle window.
+                No confirmed BUY or SELL signals recorded yet for this selection.
               </p>
             ) : (
               <div className="divide-y divide-[#1A2438]">
-                {analysis.history.slice(0, 20).map((item) => {
+                {scopedHistory.slice(0, 40).map((item) => {
                   const outcome = getOutcomeDisplay(item.status);
                   const isBuy = item.direction === 'BUY';
                   return (
                     <div key={item.id} className="py-2 first:pt-0">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span
                             className={`font-display text-[11px] font-extrabold tracking-wider ${
                               isBuy ? 'text-emerald-400' : 'text-red-400'
@@ -394,20 +518,40 @@ export function SignalInspectorPanel({
                           >
                             {item.direction}
                           </span>
-                          <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
+                          {historyScope === 'all' && (
+                            <span className="font-mono text-[10px] text-slate-300">
+                              {item.symbol} {item.timeframe.toUpperCase()}
+                            </span>
+                          )}
+                          <span className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
                             {fmtUtcTimestamp(item.time)} UTC
                           </span>
                         </div>
-                        <span className={`font-mono text-[11px] ${outcome.className}`}>
+                        <span className={`font-mono text-[11px] shrink-0 ${outcome.className}`}>
                           {outcome.label}
                         </span>
                       </div>
 
                       <div className="mt-1 flex items-center justify-between font-mono text-[10.5px] text-slate-400 tabular-nums">
-                        <span>Entry ${fmtPrice(item.levels.entry)}</span>
-                        <span>SL ${fmtPrice(item.levels.stopLoss)}</span>
-                        <span>TP1 ${fmtPrice(item.levels.tp1)}</span>
+                        <span>E ${fmtPrice(item.entry)}</span>
+                        <span className="text-red-400/90">SL ${fmtPrice(item.stopLoss)}</span>
+                        <span className="text-emerald-400/90">TP1 ${fmtPrice(item.tp1)}</span>
                       </div>
+
+                      {item.targetEvents.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                          {item.targetEvents.map((ev, idx) => (
+                            <span
+                              key={`${item.id}-${ev.label}-${idx}`}
+                              className={
+                                ev.label === 'SL' ? 'text-red-400' : 'text-emerald-400'
+                              }
+                            >
+                              {ev.label} @ {fmtUtcTimestamp(ev.time)} UTC
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
