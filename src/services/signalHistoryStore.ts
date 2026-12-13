@@ -126,9 +126,6 @@ function evaluateOpenEntryAgainstCandle(
       }
     } else if (slHit) {
       outcomeTime = bar.time;
-      if (!hasEvent('SL')) {
-        targetEvents.push({ label: 'SL', time: bar.time, price: entry.stopLoss });
-      }
     }
   }
 

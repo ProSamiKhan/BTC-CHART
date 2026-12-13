@@ -21,12 +21,14 @@ function readInitialUrlParams(): {
   market: MarketInstrument;
   timeframe: TimeframeOption;
   pure: boolean;
+  stats: boolean;
 } {
   try {
     const params = new URLSearchParams(window.location.search);
     const symbolParam = params.get('symbol')?.toLowerCase();
     const tfParam = params.get('tf')?.toLowerCase();
     const pureParam = params.get('pure');
+    const statsParam = params.get('stats');
 
     const market =
       (symbolParam &&
@@ -49,9 +51,10 @@ function readInitialUrlParams(): {
       DEFAULT_TIMEFRAME;
 
     const pure = pureParam === '1' || pureParam === 'true';
-    return { market, timeframe, pure };
+    const stats = statsParam !== '0' && statsParam !== 'false';
+    return { market, timeframe, pure, stats };
   } catch {
-    return { market: DEFAULT_MARKET, timeframe: DEFAULT_TIMEFRAME, pure: false };
+    return { market: DEFAULT_MARKET, timeframe: DEFAULT_TIMEFRAME, pure: false, stats: true };
   }
 }
 
@@ -66,6 +69,7 @@ export default function App() {
   const [chartViewMode, setChartViewMode] = useState<ChartViewMode>('signals');
   const [showInspectorPanel, setShowInspectorPanel] = useState(true);
   const [showMtfHud, setShowMtfHud] = useState(false);
+  const [showRecapCard, setShowRecapCard] = useState(initialParams.stats);
   const [strategyConfig, setStrategyConfig] = useState<StrategyConfig>(
     DEFAULT_STRATEGY_CONFIG
   );
@@ -238,20 +242,22 @@ export default function App() {
           onToggleInspectorPanel={() => setShowInspectorPanel((prev) => !prev)}
           showMtfHud={showMtfHud}
           onToggleMtfHud={() => setShowMtfHud((prev) => !prev)}
+          showRecapCard={showRecapCard}
+          onToggleRecapCard={() => setShowRecapCard((prev) => !prev)}
           isFullscreen={isFullscreen}
           onToggleCleanMode={handleToggleCleanMode}
           onToggleFullscreen={() => void handleToggleFullscreen()}
         />
       )}
 
-      {/* Invisible until hovered corner button to exit Pure Chart Mode (or press B / Esc) */}
+      {/* Invisible until hovered button to exit Pure Chart Mode (or press B / Esc) */}
       {isCleanMode && (
         <button
           type="button"
           onClick={handleToggleCleanMode}
           title="Exit Pure Chart Mode (Shortcut: B or Esc)"
           aria-label="Exit pure chart mode"
-          className="fixed top-2 left-2 z-40 inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-[#1E2B44] bg-[#080E1A]/95 px-2.5 text-[11px] font-medium text-slate-200 opacity-0 transition-opacity duration-200 hover:opacity-100 hover:border-[#D4AF37]/70 hover:text-[#E8CA68] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+          className="fixed top-2.5 right-24 z-40 inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-[#1E2B44] bg-[#080E1A]/95 px-2.5 text-[11px] font-medium text-slate-200 opacity-0 transition-opacity duration-200 hover:opacity-100 hover:border-[#D4AF37]/70 hover:text-[#E8CA68] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
         >
           <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
           <span>Show Controls</span>
@@ -276,6 +282,7 @@ export default function App() {
               isLoadingMtf={signalEngine.isLoadingMtf}
               isPureChartMode={isCleanMode}
               showMtfHud={showMtfHud}
+              showRecapCard={showRecapCard}
               onSelectInterval={handleSelectMtfInterval}
               onRetry={signalEngine.retry}
             />

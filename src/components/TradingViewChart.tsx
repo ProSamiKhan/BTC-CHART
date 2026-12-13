@@ -68,7 +68,7 @@ export const TradingViewChart = memo(function TradingViewChart({
       autosize: true,
       symbol,
       interval,
-      timezone: 'Etc/UTC',
+      timezone: 'America/New_York',
       theme: 'dark',
       style: '1',
       locale: 'en',

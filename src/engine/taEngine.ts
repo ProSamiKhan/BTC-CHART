@@ -503,13 +503,8 @@ export function runTechnicalAnalysis(
           });
           openSignal = null;
         } else if (slHit) {
-          // SL hit after TP1/TP2 had already been reached — trade lifecycle closes
+          // Trade already reached TP1/TP2; close lifecycle cleanly without plotting a conflicting SL loss dot
           openSignal.invalidationTime = bar.time;
-          openSignal.targetEvents.push({
-            label: 'SL',
-            time: bar.time,
-            price: levels.stopLoss,
-          });
           openSignal = null;
         }
       }

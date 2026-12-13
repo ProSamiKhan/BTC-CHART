@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MTF_INTERVALS,
   fetchOhlcvCandles,
+  getPrimaryFetchLimit,
   subscribeLiveKline,
   type MtfInterval,
   type OhlcvCandle,
@@ -97,9 +98,12 @@ export function useSignalEngine({
     setIsLoading(true);
     setError(null);
 
+    const primaryLimit = getPrimaryFetchLimit(interval);
+    const maxRetainedBars = Math.max(320, primaryLimit + 90);
+
     const loadPrimary = async (showSpinner: boolean) => {
       if (showSpinner && !isDisposed) setIsLoading(true);
-      const result = await fetchOhlcvCandles(symbol, interval, 260);
+      const result = await fetchOhlcvCandles(symbol, interval, primaryLimit);
       if (isDisposed) return;
 
       if (result.candles.length > 0) {
@@ -134,7 +138,9 @@ export function useSignalEngine({
             const next = prev.slice();
             next[next.length - 1] = { ...last, isClosed: true };
             next.push(incoming);
-            return next.length > 320 ? next.slice(next.length - 320) : next;
+            return next.length > maxRetainedBars
+              ? next.slice(next.length - maxRetainedBars)
+              : next;
           }
           return prev;
         });

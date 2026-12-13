@@ -75,18 +75,34 @@ function getIntervalMeta(interval: MtfInterval): MtfIntervalMeta {
   return MTF_INTERVALS.find((m) => m.interval === interval) ?? MTF_INTERVALS[3];
 }
 
-async function fetchFromBinance(
+export function getPrimaryFetchLimit(interval: MtfInterval): number {
+  switch (interval) {
+    case '1m':
+      return 1510; // Full 24h (1440) + EMA50/MACD/ATR warmup
+    case '3m':
+      return 550; // Full 24h (480) + warmup
+    case '5m':
+      return 360; // Full 24h (288) + warmup
+    default:
+      return 260;
+  }
+}
+
+async function fetchBinanceChunk(
   symbol: string,
   interval: MtfInterval,
-  limit: number
+  limit: number,
+  endTimeMs?: number
 ): Promise<OhlcvCandle[] | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
+    const clampedLimit = Math.min(1000, Math.max(1, limit));
+    const endParam = endTimeMs !== undefined ? `&endTime=${Math.floor(endTimeMs)}` : '';
     const url = `${BINANCE_REST_BASE}?symbol=${encodeURIComponent(
       symbol
-    )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+    )}&interval=${encodeURIComponent(interval)}&limit=${clampedLimit}${endParam}`;
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) return null;
 
@@ -134,6 +150,32 @@ async function fetchFromBinance(
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+async function fetchFromBinance(
+  symbol: string,
+  interval: MtfInterval,
+  limit: number
+): Promise<OhlcvCandle[] | null> {
+  const latestChunk = await fetchBinanceChunk(symbol, interval, Math.min(limit, 1000));
+  if (!latestChunk || latestChunk.length === 0) return null;
+
+  if (limit <= 1000 || latestChunk.length < 1000) {
+    return latestChunk;
+  }
+
+  const remaining = Math.min(1000, limit - latestChunk.length);
+  const earliestTimeMs = latestChunk[0].time * 1000 - 1;
+  const olderChunk = await fetchBinanceChunk(symbol, interval, remaining, earliestTimeMs);
+  if (!olderChunk || olderChunk.length === 0) {
+    return latestChunk;
+  }
+
+  const byTime = new Map<number, OhlcvCandle>();
+  for (const c of olderChunk) byTime.set(c.time, c);
+  for (const c of latestChunk) byTime.set(c.time, c);
+
+  return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
 }
 
 function aggregateCandles(candles: OhlcvCandle[], targetSeconds: number): OhlcvCandle[] {

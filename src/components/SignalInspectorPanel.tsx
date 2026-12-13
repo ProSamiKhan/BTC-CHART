@@ -54,15 +54,15 @@ function fmtPrice(value: number | null | undefined): string {
   });
 }
 
-function fmtUtcTimestamp(unixSec: number): string {
+function fmtUsEasternTimestamp(unixSec: number): string {
   const d = new Date(unixSec * 1000);
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: '2-digit',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
+    hour12: true,
+    timeZone: 'America/New_York',
   }).format(d);
 }
 
@@ -254,7 +254,7 @@ export function SignalInspectorPanel({
 
                 {activeSetup && (
                   <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {fmtUtcTimestamp(activeSetup.time)} UTC
+                    {fmtUsEasternTimestamp(activeSetup.time)} ET
                   </span>
                 )}
               </div>
@@ -524,7 +524,7 @@ export function SignalInspectorPanel({
                             </span>
                           )}
                           <span className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
-                            {fmtUtcTimestamp(item.time)} UTC
+                            {fmtUsEasternTimestamp(item.time)} ET
                           </span>
                         </div>
                         <span className={`font-mono text-[11px] shrink-0 ${outcome.className}`}>
@@ -547,7 +547,7 @@ export function SignalInspectorPanel({
                                 ev.label === 'SL' ? 'text-red-400' : 'text-emerald-400'
                               }
                             >
-                              {ev.label} @ {fmtUtcTimestamp(ev.time)} UTC
+                              {ev.label} @ {fmtUsEasternTimestamp(ev.time)} ET
                             </span>
                           ))}
                         </div>

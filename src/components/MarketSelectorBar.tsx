@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowLeftRight,
+  BarChart3,
   CandlestickChart,
   Grid2x2,
   Maximize2,
@@ -34,6 +35,8 @@ interface MarketSelectorBarProps {
   onToggleInspectorPanel: () => void;
   showMtfHud: boolean;
   onToggleMtfHud: () => void;
+  showRecapCard: boolean;
+  onToggleRecapCard: () => void;
   isFullscreen: boolean;
   onToggleCleanMode: () => void;
   onToggleFullscreen: () => void;
@@ -55,6 +58,8 @@ export function MarketSelectorBar({
   onToggleInspectorPanel,
   showMtfHud,
   onToggleMtfHud,
+  showRecapCard,
+  onToggleRecapCard,
   isFullscreen,
   onToggleCleanMode,
   onToggleFullscreen,
@@ -203,6 +208,21 @@ export function MarketSelectorBar({
 
         {supportsSignals && chartViewMode === 'signals' && (
           <>
+            <button
+              type="button"
+              onClick={onToggleRecapCard}
+              aria-pressed={showRecapCard}
+              title="Show / Hide 24H Win Rate Box in Pure Chart Mode"
+              className={`inline-flex h-7 items-center gap-1 rounded-[2px] border px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D4AF37] ${
+                showRecapCard
+                  ? 'border-[#D4AF37]/60 bg-[#D4AF37]/15 text-[#E8CA68]'
+                  : 'border-[#1E2B44] bg-[#06090F] text-slate-400 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden xl:inline">Stats</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleMtfHud}

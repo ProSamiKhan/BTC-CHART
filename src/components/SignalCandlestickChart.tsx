@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CandlestickSeries,
   ColorType,
   CrosshairMode,
   LineSeries,
+  TickMarkType,
   createChart,
   createSeriesMarkers,
   type IChartApi,
@@ -24,6 +25,114 @@ import { TradeZonePrimitive } from './TradeZonePrimitive';
 import { CandleCountdownPrimitive } from './CandleCountdownPrimitive';
 import { MtfTrendHud } from './MtfTrendHud';
 
+const USA_TIMEZONE = 'America/New_York';
+
+const usTickTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
+
+const usTickTimeSecFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+});
+
+const usTickDayFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  month: 'short',
+  day: 'numeric',
+});
+
+const usTickMonthFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  month: 'short',
+});
+
+const usTickYearFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  year: 'numeric',
+});
+
+const usCrosshairTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+  timeZoneName: 'short',
+});
+
+const usHourMin24Formatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: USA_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function getCurrentUsTzShortLabel(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: USA_TIMEZONE,
+      timeZoneName: 'short',
+    }).formatToParts(new Date());
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? 'ET';
+  } catch {
+    return 'ET';
+  }
+}
+
+function formatUsChartTick(time: Time, tickMarkType: TickMarkType): string {
+  const unixSec = typeof time === 'number' ? time : Number(time);
+  if (!Number.isFinite(unixSec)) return '';
+  const date = new Date(unixSec * 1000);
+
+  if (tickMarkType === TickMarkType.Year) {
+    return usTickYearFormatter.format(date);
+  }
+  if (tickMarkType === TickMarkType.Month) {
+    return usTickMonthFormatter.format(date);
+  }
+  if (tickMarkType === TickMarkType.DayOfMonth) {
+    return usTickDayFormatter.format(date);
+  }
+
+  // Highlight New York midnight cleanly as a US calendar date tick
+  const hm = usHourMin24Formatter.format(date);
+  if (hm === '00:00' || hm === '24:00') {
+    return usTickDayFormatter.format(date);
+  }
+
+  if (tickMarkType === TickMarkType.TimeWithSeconds) {
+    return usTickTimeSecFormatter.format(date);
+  }
+  return usTickTimeFormatter.format(date);
+}
+
+function formatUsCrosshairTime(time: Time): string {
+  const unixSec = typeof time === 'number' ? time : Number(time);
+  if (!Number.isFinite(unixSec)) return '';
+  return usCrosshairTimeFormatter.format(new Date(unixSec * 1000));
+}
+
+function getRecapWindowConfig(interval: MtfInterval): {
+  label: string;
+  windowSeconds: number;
+} {
+  if (interval === '2h' || interval === '4h') {
+    return { label: 'LAST 7D', windowSeconds: 7 * 86400 };
+  }
+  if (interval === '8h' || interval === '1d') {
+    return { label: 'LAST 30D', windowSeconds: 30 * 86400 };
+  }
+  return { label: 'LAST 24H', windowSeconds: 86400 };
+}
+
 interface SignalCandlestickChartProps {
   symbol: string;
   marketLabel: string;
@@ -38,6 +147,7 @@ interface SignalCandlestickChartProps {
   isLoadingMtf: boolean;
   isPureChartMode: boolean;
   showMtfHud: boolean;
+  showRecapCard: boolean;
   onSelectInterval: (interval: MtfInterval) => void;
   onRetry: () => void;
 }
@@ -82,6 +192,7 @@ export function SignalCandlestickChart({
   isLoadingMtf,
   isPureChartMode,
   showMtfHud,
+  showRecapCard,
   onSelectInterval,
   onRetry,
 }: SignalCandlestickChartProps) {
@@ -156,6 +267,10 @@ export function SignalCandlestickChart({
         autoScale: true,
         scaleMargins: { top: 0.18, bottom: 0.24 },
       },
+      localization: {
+        locale: 'en-US',
+        timeFormatter: formatUsCrosshairTime,
+      },
       timeScale: {
         borderColor: '#1A2438',
         timeVisible: true,
@@ -163,6 +278,7 @@ export function SignalCandlestickChart({
         rightOffset: RIGHT_OFFSET_BARS,
         barSpacing: 8,
         shiftVisibleRangeOnNewBar: true,
+        tickMarkFormatter: formatUsChartTick,
       },
       handleScroll: {
         mouseWheel: true,
@@ -551,6 +667,87 @@ export function SignalCandlestickChart({
 
   const isUnavailable = !isLoading && (Boolean(error) || candles.length === 0);
 
+  const usTzShortLabel = useMemo(() => getCurrentUsTzShortLabel(), []);
+
+  const recapSummary = useMemo(() => {
+    const windowCfg = getRecapWindowConfig(interval);
+    const referenceSec = latestCandle ? latestCandle.time : Math.floor(Date.now() / 1000);
+    const cutoffSec = referenceSec - windowCfg.windowSeconds;
+
+    // Verify actual candle coverage (e.g., if a fallback exchange capped bars) so the label is always truthful
+    const warmupOffset = Math.min(52, Math.max(0, candles.length - 1));
+    const earliestEvalSec = candles[warmupOffset]?.time ?? referenceSec;
+    const actualCoveredSec = Math.max(0, referenceSec - earliestEvalSec);
+    let windowLabel = windowCfg.label;
+    if (windowCfg.windowSeconds === 86400 && actualCoveredSec > 0 && actualCoveredSec < 22 * 3600) {
+      windowLabel = `LAST ${Math.max(1, Math.round(actualCoveredSec / 3600))}H`;
+    }
+
+    // Use live deterministic analysis.history directly so counts match on-chart markers 1-to-1 on every timeframe
+    const inWindow = analysis.history.filter((sig) => sig.time >= cutoffSec);
+
+    let tpWins = 0;
+    let tp1 = 0;
+    let tp2 = 0;
+    let tp3 = 0;
+    let slLosses = 0;
+    let liveOpen = 0;
+    let winStreak = 0;
+    let streakBroken = false;
+
+    for (const sig of inWindow) {
+      const hitTp1 =
+        sig.highestTargetHit === 'TP1' ||
+        sig.highestTargetHit === 'TP2' ||
+        sig.highestTargetHit === 'TP3';
+      const hitTp2 = sig.highestTargetHit === 'TP2' || sig.highestTargetHit === 'TP3';
+      const hitTp3 = sig.highestTargetHit === 'TP3';
+      const isSl = sig.status === 'SL_HIT';
+      const isOpen = sig.status === 'ACTIVE';
+
+      if (hitTp1) {
+        tpWins += 1;
+        tp1 += 1;
+      }
+      if (hitTp2) tp2 += 1;
+      if (hitTp3) tp3 += 1;
+      if (isSl) slLosses += 1;
+      if (isOpen) liveOpen += 1;
+
+      if (!streakBroken) {
+        if (hitTp1) {
+          winStreak += 1;
+        } else if (isSl) {
+          streakBroken = true;
+        }
+      }
+    }
+
+    const resolved = tpWins + slLosses;
+    const rawRate = resolved > 0 ? (tpWins / resolved) * 100 : null;
+    const winRatePct = rawRate !== null ? Math.round(rawRate * 10) / 10 : null;
+    const winRateLabel =
+      winRatePct === null
+        ? '--'
+        : Number.isInteger(winRatePct)
+          ? `${winRatePct}%`
+          : `${winRatePct.toFixed(1)}%`;
+
+    return {
+      windowLabel,
+      resolved,
+      liveOpen,
+      tpWins,
+      slLosses,
+      tp1,
+      tp2,
+      tp3,
+      winRatePct,
+      winRateLabel,
+      winStreak,
+    };
+  }, [analysis.history, candles, interval, latestCandle]);
+
   const handleResetView = () => {
     const chart = chartApiRef.current;
     if (!chart || candles.length === 0) return;
@@ -576,6 +773,127 @@ export function SignalCandlestickChart({
         className="h-full w-full"
         aria-label={`Interactive algorithmic technical analysis chart for ${marketLabel}`}
       />
+
+      {/* Pure Chart Broadcast Mode: Compact Top-Left Last 24H Win Rate, Total TP/SL & Targets Breakdown */}
+      {!isUnavailable && isPureChartMode && showRecapCard && candles.length > 0 && (
+        <div
+          aria-label={`${recapSummary.windowLabel} win rate and signal results for ${symbol}`}
+          className="pointer-events-none absolute top-3.5 left-4 z-20 w-[348px] overflow-hidden rounded-[4px] border border-[#1E2E4A]/90 bg-[#080F1E]/90 shadow-[0_8px_28px_rgba(0,0,0,0.52)] backdrop-blur-sm"
+        >
+          {/* Header: Symbol, TF, Rolling Window, Streak & Closed Trade Count */}
+          <div className="flex items-center justify-between border-b border-[#1A263D] px-3 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="font-display text-[12px] font-extrabold tracking-wide text-[#F8FAFC]">
+                {symbol}
+              </span>
+              <span className="font-mono text-[10.5px] font-semibold text-[#D4AF37]">
+                {interval.toUpperCase()}
+              </span>
+              <span className="text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-display text-[10.5px] font-bold tracking-[0.12em] text-[#E8CA68] uppercase">
+                {recapSummary.windowLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums">
+              {recapSummary.winStreak >= 2 && (
+                <span className="font-semibold text-emerald-400">
+                  {recapSummary.winStreak}W STREAK
+                </span>
+              )}
+              <span className="font-medium text-slate-400">
+                {recapSummary.resolved} CLOSED
+              </span>
+            </div>
+          </div>
+
+          {/* Primary 3-Column Scorecard: exact WIN RATE = TP WINS / (TP WINS + SL LOSS) */}
+          <div className="grid grid-cols-3 divide-x divide-[#1A263D]">
+            <div className="flex flex-col items-center bg-[#0C162A]/75 px-2.5 py-2">
+              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-[#E8CA68] uppercase">
+                WIN RATE
+              </span>
+              <span
+                className={`mt-0.5 font-mono text-[22px] leading-none font-bold tabular-nums ${
+                  recapSummary.winRatePct === null
+                    ? 'text-slate-400'
+                    : recapSummary.winRatePct >= 50
+                      ? 'text-emerald-300'
+                      : recapSummary.winRatePct >= 40
+                        ? 'text-[#E8CA68]'
+                        : 'text-red-400'
+                }`}
+              >
+                {recapSummary.winRateLabel}
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center px-2.5 py-2">
+              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-emerald-400/90 uppercase">
+                TP WINS
+              </span>
+              <span className="mt-0.5 font-mono text-[22px] leading-none font-bold text-emerald-400 tabular-nums">
+                {recapSummary.tpWins}
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center px-2.5 py-2">
+              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-red-400/90 uppercase">
+                SL LOSS
+              </span>
+              <span className="mt-0.5 font-mono text-[22px] leading-none font-bold text-red-400 tabular-nums">
+                {recapSummary.slLosses}
+              </span>
+            </div>
+          </div>
+
+          {/* Secondary Targets Breakdown (clearly separated from Win Rate denominator) */}
+          <div className="flex items-center justify-between border-t border-[#1A263D] bg-[#060C18]/75 px-3 py-1 font-mono text-[10px] tabular-nums">
+            <span className="text-slate-500 uppercase tracking-wider">Targets Hit</span>
+            <div className="flex items-center gap-2.5">
+              <span className="text-slate-400">
+                TP1 <strong className="font-semibold text-emerald-400">{recapSummary.tp1}</strong>
+              </span>
+              <span className="text-slate-400">
+                TP2 <strong className="font-semibold text-emerald-400">{recapSummary.tp2}</strong>
+              </span>
+              <span className="text-slate-400">
+                TP3 <strong className="font-semibold text-emerald-300">{recapSummary.tp3}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Crisp 2.5px visual Win/SL ratio bar */}
+          {recapSummary.winRatePct !== null && (
+            <svg
+              viewBox="0 0 100 2"
+              preserveAspectRatio="none"
+              className="block h-[2.5px] w-full"
+              aria-hidden="true"
+            >
+              <rect x="0" y="0" width="100" height="2" fill="#EF4444" fillOpacity="0.65" />
+              <rect
+                x="0"
+                y="0"
+                width={recapSummary.winRatePct}
+                height="2"
+                fill="#10B981"
+              />
+            </svg>
+          )}
+        </div>
+      )}
+
+      {/* Subtle US Eastern Timezone tag aligned with the bottom axis */}
+      {!isUnavailable && candles.length > 0 && (
+        <div
+          aria-label={`Chart time zone: New York ${usTzShortLabel}`}
+          className="pointer-events-none absolute right-1.5 bottom-[5px] z-20 rounded-[2px] bg-[#06090F]/95 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400"
+        >
+          NY · {usTzShortLabel}
+        </div>
+      )}
 
       {/* Minimal Top-Left On-Chart Symbol & Price Readout (hidden in Pure Chart Mode) */}
       {!isUnavailable && !isPureChartMode && (
