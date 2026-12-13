@@ -224,4 +224,4 @@ export const TIMEFRAMES: TimeframeOption[] = [
 ];
 
 export const DEFAULT_MARKET = MARKETS[0];
-export const DEFAULT_TIMEFRAME = TIMEFRAMES[3]; // 15m — clear structure for live broadcast & TA signals
+export const DEFAULT_TIMEFRAME = TIMEFRAMES[2]; // 5m — default live broadcast timeframe

@@ -242,9 +242,9 @@ export function SignalCandlestickChart({
       height: container.clientHeight,
       layout: {
         background: { type: ColorType.Solid, color: '#06090F' },
-        textColor: '#94A3B8',
+        textColor: '#CBD5E1',
         fontFamily: '"IBM Plex Mono", monospace',
-        fontSize: 11,
+        fontSize: 14,
         attributionLogo: false,
       },
       grid: {
@@ -265,6 +265,7 @@ export function SignalCandlestickChart({
       rightPriceScale: {
         borderColor: '#1A2438',
         autoScale: true,
+        minimumWidth: 98,
         scaleMargins: { top: 0.18, bottom: 0.24 },
       },
       localization: {
@@ -774,48 +775,48 @@ export function SignalCandlestickChart({
         aria-label={`Interactive algorithmic technical analysis chart for ${marketLabel}`}
       />
 
-      {/* Pure Chart Broadcast Mode: Compact Top-Left Last 24H Win Rate, Total TP/SL & Targets Breakdown */}
+      {/* Pure Chart Broadcast Mode: Large High-Contrast Top-Left Last 24H Win Rate, Total TP/SL & Targets Breakdown */}
       {!isUnavailable && isPureChartMode && showRecapCard && candles.length > 0 && (
         <div
           aria-label={`${recapSummary.windowLabel} win rate and signal results for ${symbol}`}
-          className="pointer-events-none absolute top-3.5 left-4 z-20 w-[348px] overflow-hidden rounded-[4px] border border-[#1E2E4A]/90 bg-[#080F1E]/90 shadow-[0_8px_28px_rgba(0,0,0,0.52)] backdrop-blur-sm"
+          className="pointer-events-none absolute top-4 left-4 z-20 w-[520px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[6px] border border-[#243759] bg-[#080F1E]/92 shadow-[0_12px_36px_rgba(0,0,0,0.62)] backdrop-blur-sm"
         >
           {/* Header: Symbol, TF, Rolling Window, Streak & Closed Trade Count */}
-          <div className="flex items-center justify-between border-b border-[#1A263D] px-3 py-1.5">
-            <div className="flex items-center gap-1.5">
-              <span className="font-display text-[12px] font-extrabold tracking-wide text-[#F8FAFC]">
+          <div className="flex items-center justify-between border-b border-[#1D2B44] px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="font-display text-[17px] font-extrabold tracking-wide text-[#F8FAFC]">
                 {symbol}
               </span>
-              <span className="font-mono text-[10.5px] font-semibold text-[#D4AF37]">
+              <span className="font-mono text-[14px] font-bold text-[#D4AF37]">
                 {interval.toUpperCase()}
               </span>
               <span className="text-slate-600" aria-hidden="true">
                 ·
               </span>
-              <span className="font-display text-[10.5px] font-bold tracking-[0.12em] text-[#E8CA68] uppercase">
+              <span className="font-display text-[14px] font-extrabold tracking-[0.12em] text-[#E8CA68] uppercase">
                 {recapSummary.windowLabel}
               </span>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums">
+            <div className="flex items-center gap-3 font-mono text-[13px] tabular-nums">
               {recapSummary.winStreak >= 2 && (
-                <span className="font-semibold text-emerald-400">
+                <span className="font-bold text-emerald-400">
                   {recapSummary.winStreak}W STREAK
                 </span>
               )}
-              <span className="font-medium text-slate-400">
+              <span className="font-semibold text-slate-300">
                 {recapSummary.resolved} CLOSED
               </span>
             </div>
           </div>
 
           {/* Primary 3-Column Scorecard: exact WIN RATE = TP WINS / (TP WINS + SL LOSS) */}
-          <div className="grid grid-cols-3 divide-x divide-[#1A263D]">
-            <div className="flex flex-col items-center bg-[#0C162A]/75 px-2.5 py-2">
-              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-[#E8CA68] uppercase">
+          <div className="grid grid-cols-3 divide-x divide-[#1D2B44]">
+            <div className="flex flex-col items-center bg-[#0C172D]/80 px-3 py-3.5">
+              <span className="font-mono text-[12px] font-bold tracking-[0.10em] text-[#E8CA68] uppercase">
                 WIN RATE
               </span>
               <span
-                className={`mt-0.5 font-mono text-[22px] leading-none font-bold tabular-nums ${
+                className={`mt-1.5 font-mono text-[38px] leading-none font-extrabold tabular-nums ${
                   recapSummary.winRatePct === null
                     ? 'text-slate-400'
                     : recapSummary.winRatePct >= 50
@@ -829,55 +830,57 @@ export function SignalCandlestickChart({
               </span>
             </div>
 
-            <div className="flex flex-col items-center px-2.5 py-2">
-              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-emerald-400/90 uppercase">
+            <div className="flex flex-col items-center px-3 py-3.5">
+              <span className="font-mono text-[12px] font-bold tracking-[0.10em] text-emerald-400 uppercase">
                 TP WINS
               </span>
-              <span className="mt-0.5 font-mono text-[22px] leading-none font-bold text-emerald-400 tabular-nums">
+              <span className="mt-1.5 font-mono text-[38px] leading-none font-extrabold text-emerald-400 tabular-nums">
                 {recapSummary.tpWins}
               </span>
             </div>
 
-            <div className="flex flex-col items-center px-2.5 py-2">
-              <span className="font-mono text-[9.5px] font-semibold tracking-[0.08em] text-red-400/90 uppercase">
+            <div className="flex flex-col items-center px-3 py-3.5">
+              <span className="font-mono text-[12px] font-bold tracking-[0.10em] text-red-400 uppercase">
                 SL LOSS
               </span>
-              <span className="mt-0.5 font-mono text-[22px] leading-none font-bold text-red-400 tabular-nums">
+              <span className="mt-1.5 font-mono text-[38px] leading-none font-extrabold text-red-400 tabular-nums">
                 {recapSummary.slLosses}
               </span>
             </div>
           </div>
 
           {/* Secondary Targets Breakdown (clearly separated from Win Rate denominator) */}
-          <div className="flex items-center justify-between border-t border-[#1A263D] bg-[#060C18]/75 px-3 py-1 font-mono text-[10px] tabular-nums">
-            <span className="text-slate-500 uppercase tracking-wider">Targets Hit</span>
-            <div className="flex items-center gap-2.5">
-              <span className="text-slate-400">
-                TP1 <strong className="font-semibold text-emerald-400">{recapSummary.tp1}</strong>
+          <div className="flex items-center justify-between border-t border-[#1D2B44] bg-[#060C18]/80 px-4 py-2 font-mono text-[13px] tabular-nums">
+            <span className="font-semibold tracking-wider text-slate-400 uppercase">
+              Targets Hit
+            </span>
+            <div className="flex items-center gap-4">
+              <span className="text-slate-300">
+                TP1 <strong className="text-[15px] font-bold text-emerald-400">{recapSummary.tp1}</strong>
               </span>
-              <span className="text-slate-400">
-                TP2 <strong className="font-semibold text-emerald-400">{recapSummary.tp2}</strong>
+              <span className="text-slate-300">
+                TP2 <strong className="text-[15px] font-bold text-emerald-400">{recapSummary.tp2}</strong>
               </span>
-              <span className="text-slate-400">
-                TP3 <strong className="font-semibold text-emerald-300">{recapSummary.tp3}</strong>
+              <span className="text-slate-300">
+                TP3 <strong className="text-[15px] font-bold text-emerald-300">{recapSummary.tp3}</strong>
               </span>
             </div>
           </div>
 
-          {/* Crisp 2.5px visual Win/SL ratio bar */}
+          {/* Crisp 4px visual Win/SL ratio bar */}
           {recapSummary.winRatePct !== null && (
             <svg
-              viewBox="0 0 100 2"
+              viewBox="0 0 100 4"
               preserveAspectRatio="none"
-              className="block h-[2.5px] w-full"
+              className="block h-[4px] w-full"
               aria-hidden="true"
             >
-              <rect x="0" y="0" width="100" height="2" fill="#EF4444" fillOpacity="0.65" />
+              <rect x="0" y="0" width="100" height="4" fill="#EF4444" fillOpacity="0.7" />
               <rect
                 x="0"
                 y="0"
                 width={recapSummary.winRatePct}
-                height="2"
+                height="4"
                 fill="#10B981"
               />
             </svg>
@@ -889,7 +892,7 @@ export function SignalCandlestickChart({
       {!isUnavailable && candles.length > 0 && (
         <div
           aria-label={`Chart time zone: New York ${usTzShortLabel}`}
-          className="pointer-events-none absolute right-1.5 bottom-[5px] z-20 rounded-[2px] bg-[#06090F]/95 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-slate-400"
+          className="pointer-events-none absolute right-2 bottom-[6px] z-20 rounded-[2px] bg-[#06090F]/95 px-2 py-0.5 font-mono text-[11.5px] font-bold tracking-wider text-slate-300"
         >
           NY · {usTzShortLabel}
         </div>

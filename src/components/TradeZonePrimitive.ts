@@ -165,15 +165,15 @@ class ZoneLabelRenderer implements IPrimitivePaneRenderer {
       ];
 
       context.save();
-      context.font = '600 11px "IBM Plex Mono", monospace';
+      context.font = '700 13.5px "IBM Plex Mono", monospace';
       context.textBaseline = 'middle';
 
       const placedYs: number[] = [];
-      const tagHeight = 20;
-      const minSpacing = 22;
+      const tagHeight = 25;
+      const minSpacing = 27;
 
       for (const item of labels) {
-        if (item.y < 12 || item.y > mediaSize.height - 12) continue;
+        if (item.y < 14 || item.y > mediaSize.height - 14) continue;
 
         // Avoid overlapping adjacent tags when zoomed far out
         let drawY = item.y;
@@ -185,18 +185,18 @@ class ZoneLabelRenderer implements IPrimitivePaneRenderer {
         placedYs.push(drawY);
 
         const textWidth = context.measureText(item.text).width;
-        const padX = 7;
+        const padX = 9;
         const boxWidth = textWidth + padX * 2;
         const boxX = Math.max(8, rightAnchor - boxWidth);
         const boxY = Math.round(drawY - tagHeight / 2);
 
         context.fillStyle = item.bg;
         context.beginPath();
-        context.roundRect(boxX, boxY, boxWidth, tagHeight, 3);
+        context.roundRect(boxX, boxY, boxWidth, tagHeight, 4);
         context.fill();
 
         context.strokeStyle = item.border;
-        context.lineWidth = 0.75;
+        context.lineWidth = 1;
         context.stroke();
 
         context.fillStyle = item.textColor;

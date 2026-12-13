@@ -43,18 +43,18 @@ class CountdownRenderer implements IPrimitivePaneRenderer {
 
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       context.save();
-      context.font = '600 11px "IBM Plex Mono", monospace';
+      context.font = '700 13.5px "IBM Plex Mono", monospace';
       context.textBaseline = 'middle';
 
       const textWidth = context.measureText(state.label).width;
-      const padX = 7;
+      const padX = 9;
       const boxWidth = textWidth + padX * 2;
-      const boxHeight = 19;
+      const boxHeight = 24;
 
       // Anchor cleanly on the right edge, shifting neatly left if an SL/TP tag sits at the same height
-      const rightMargin = state.shiftLeftForTag ? 152 : 6;
+      const rightMargin = state.shiftLeftForTag ? 192 : 8;
       const boxX = Math.max(6, mediaSize.width - boxWidth - rightMargin);
-      const desiredY = state.priceY + 12;
+      const desiredY = state.priceY + 14;
       const clampedY = Math.max(
         8,
         Math.min(mediaSize.height - boxHeight - 8, desiredY)
@@ -62,11 +62,11 @@ class CountdownRenderer implements IPrimitivePaneRenderer {
 
       context.fillStyle = state.isBullish ? '#065F46' : '#991B1B';
       context.beginPath();
-      context.roundRect(boxX, Math.round(clampedY), boxWidth, boxHeight, 3);
+      context.roundRect(boxX, Math.round(clampedY), boxWidth, boxHeight, 4);
       context.fill();
 
       context.strokeStyle = state.isBullish ? '#10B981' : '#EF4444';
-      context.lineWidth = 0.85;
+      context.lineWidth = 1;
       context.stroke();
 
       context.fillStyle = '#F8FAFC';
@@ -151,11 +151,11 @@ export class CandleCountdownPrimitive implements ISeriesPrimitive<Time> {
       return;
     }
 
-    const countdownCenterY = priceY + 21;
+    const countdownCenterY = priceY + 26;
     let shiftLeftForTag = false;
     for (const lvlPrice of this.avoidPrices) {
       const lvlY = this.attachedParam.series.priceToCoordinate(lvlPrice);
-      if (lvlY !== null && Math.abs(countdownCenterY - lvlY) < 22) {
+      if (lvlY !== null && Math.abs(countdownCenterY - lvlY) < 28) {
         shiftLeftForTag = true;
         break;
       }
