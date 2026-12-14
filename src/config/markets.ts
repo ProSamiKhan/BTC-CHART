@@ -34,19 +34,45 @@ export const MARKET_CATEGORIES: MarketCategory[] = [
 ];
 
 export const MARKETS: MarketInstrument[] = [
-  // Crypto
+  // Top Priority Broadcast Markets: Gold, Oil, Silver, ETH, BTC (All with Live Signal Engine)
   {
-    id: 'btc',
-    label: 'BTC',
-    shortLabel: 'BTC',
-    fullName: 'Bitcoin / Tether USD',
-    category: 'Crypto',
-    tvSymbol: 'BINANCE:BTCUSDT',
-    tickerSymbol: 'BINANCE:BTCUSDT',
-    tickerTitle: 'BTC',
-    signalSymbol: 'BTCUSDT',
-    altSymbol: 'BITSTAMP:BTCUSD',
-    altLabel: 'Bitstamp USD',
+    id: 'gold',
+    label: 'Gold',
+    shortLabel: 'GOLD',
+    fullName: 'Gold Spot / US Dollar',
+    category: 'Commodities',
+    tvSymbol: 'OANDA:XAUUSD',
+    tickerSymbol: 'OANDA:XAUUSD',
+    tickerTitle: 'GOLD',
+    signalSymbol: 'XAUUSDT',
+    altSymbol: 'TVC:GOLD',
+    altLabel: 'TVC Gold',
+  },
+  {
+    id: 'oil',
+    label: 'Oil',
+    shortLabel: 'OIL',
+    fullName: 'WTI Crude Oil',
+    category: 'Commodities',
+    tvSymbol: 'TVC:USOIL',
+    tickerSymbol: 'TVC:USOIL',
+    tickerTitle: 'WTI CRUDE',
+    signalSymbol: 'CLUSDT',
+    altSymbol: 'OANDA:WTICOUSD',
+    altLabel: 'OANDA WTI',
+  },
+  {
+    id: 'silver',
+    label: 'Silver',
+    shortLabel: 'SILVER',
+    fullName: 'Silver Spot / US Dollar',
+    category: 'Commodities',
+    tvSymbol: 'OANDA:XAGUSD',
+    tickerSymbol: 'OANDA:XAGUSD',
+    tickerTitle: 'SILVER',
+    signalSymbol: 'XAGUSDT',
+    altSymbol: 'TVC:SILVER',
+    altLabel: 'TVC Silver',
   },
   {
     id: 'eth',
@@ -61,6 +87,21 @@ export const MARKETS: MarketInstrument[] = [
     altSymbol: 'BITSTAMP:ETHUSD',
     altLabel: 'Bitstamp USD',
   },
+  {
+    id: 'btc',
+    label: 'BTC',
+    shortLabel: 'BTC',
+    fullName: 'Bitcoin / Tether USD',
+    category: 'Crypto',
+    tvSymbol: 'BINANCE:BTCUSDT',
+    tickerSymbol: 'BINANCE:BTCUSDT',
+    tickerTitle: 'BTC',
+    signalSymbol: 'BTCUSDT',
+    altSymbol: 'BITSTAMP:BTCUSD',
+    altLabel: 'Bitstamp USD',
+  },
+
+  // Additional Crypto (Live Signal Engine)
   {
     id: 'sol',
     label: 'SOL',
@@ -139,44 +180,6 @@ export const MARKETS: MarketInstrument[] = [
     feedNote: 'Embed-safe NIFTY 50 ETF proxy; switch to NSE Direct if permitted in your region',
   },
 
-  // Commodities
-  {
-    id: 'gold',
-    label: 'Gold',
-    shortLabel: 'XAU',
-    fullName: 'Gold Spot / US Dollar',
-    category: 'Commodities',
-    tvSymbol: 'OANDA:XAUUSD',
-    tickerSymbol: 'OANDA:XAUUSD',
-    tickerTitle: 'GOLD',
-    altSymbol: 'TVC:GOLD',
-    altLabel: 'TVC Gold',
-  },
-  {
-    id: 'silver',
-    label: 'Silver',
-    shortLabel: 'XAG',
-    fullName: 'Silver Spot / US Dollar',
-    category: 'Commodities',
-    tvSymbol: 'OANDA:XAGUSD',
-    tickerSymbol: 'OANDA:XAGUSD',
-    tickerTitle: 'SILVER',
-    altSymbol: 'TVC:SILVER',
-    altLabel: 'TVC Silver',
-  },
-  {
-    id: 'wti',
-    label: 'WTI Crude Oil',
-    shortLabel: 'WTI',
-    fullName: 'West Texas Intermediate Crude Oil',
-    category: 'Commodities',
-    tvSymbol: 'TVC:USOIL',
-    tickerSymbol: 'TVC:USOIL',
-    tickerTitle: 'WTI CRUDE',
-    altSymbol: 'OANDA:WTICOUSD',
-    altLabel: 'OANDA WTI',
-  },
-
   // Forex
   {
     id: 'eurusd',
@@ -223,5 +226,5 @@ export const TIMEFRAMES: TimeframeOption[] = [
   { id: '1d', label: '1D', tvInterval: 'D', mtfInterval: '1d' },
 ];
 
-export const DEFAULT_MARKET = MARKETS[0];
+export const DEFAULT_MARKET = MARKETS.find((m) => m.id === 'btc') ?? MARKETS[0];
 export const DEFAULT_TIMEFRAME = TIMEFRAMES[2]; // 5m — default live broadcast timeframe

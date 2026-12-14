@@ -785,7 +785,11 @@ export function SignalCandlestickChart({
           <div className="flex items-center justify-between border-b border-[#1D2B44] px-4 py-2.5">
             <div className="flex items-center gap-2">
               <span className="font-display text-[17px] font-extrabold tracking-wide text-[#F8FAFC]">
-                {symbol}
+                {marketLabel.toUpperCase() === 'GOLD' ||
+                marketLabel.toUpperCase() === 'OIL' ||
+                marketLabel.toUpperCase() === 'SILVER'
+                  ? `${marketLabel.toUpperCase()} (${symbol})`
+                  : symbol}
               </span>
               <span className="font-mono text-[14px] font-bold text-[#D4AF37]">
                 {interval.toUpperCase()}

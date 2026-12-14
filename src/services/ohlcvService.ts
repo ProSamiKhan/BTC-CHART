@@ -59,16 +59,27 @@ export const MTF_INTERVALS: MtfIntervalMeta[] = [
 ];
 
 const BINANCE_REST_BASE = 'https://data-api.binance.vision/api/v3/klines';
+const BINANCE_FAPI_REST_BASE = 'https://fapi.binance.com/fapi/v1/klines';
 const OKX_REST_BASE = 'https://www.okx.com/api/v5/market/candles';
 const BINANCE_WS_BASE = 'wss://data-stream.binance.vision/ws';
+const BINANCE_FAPI_WS_BASE = 'wss://fstream.binance.com/ws';
+
+const TRADFI_FUTURES_SYMBOLS = new Set(['XAUUSDT', 'XAGUSDT', 'CLUSDT']);
 
 const FETCH_TIMEOUT_MS = 8500;
 
+function isTradFiFuturesSymbol(symbol: string): boolean {
+  return TRADFI_FUTURES_SYMBOLS.has(symbol.toUpperCase());
+}
+
 function toOkxInstId(binanceSymbol: string): string {
-  if (binanceSymbol.endsWith('USDT')) {
-    return `${binanceSymbol.slice(0, -4)}-USDT`;
+  const upper = binanceSymbol.toUpperCase();
+  if (upper === 'XAUUSDT') return 'XAU-USDT-SWAP';
+  if (upper === 'XAGUSDT') return 'XAG-USDT-SWAP';
+  if (upper.endsWith('USDT')) {
+    return `${upper.slice(0, -4)}-USDT`;
   }
-  return binanceSymbol;
+  return upper;
 }
 
 function getIntervalMeta(interval: MtfInterval): MtfIntervalMeta {
@@ -92,7 +103,8 @@ async function fetchBinanceChunk(
   symbol: string,
   interval: MtfInterval,
   limit: number,
-  endTimeMs?: number
+  endTimeMs?: number,
+  restBase: string = BINANCE_REST_BASE
 ): Promise<OhlcvCandle[] | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -100,7 +112,7 @@ async function fetchBinanceChunk(
   try {
     const clampedLimit = Math.min(1000, Math.max(1, limit));
     const endParam = endTimeMs !== undefined ? `&endTime=${Math.floor(endTimeMs)}` : '';
-    const url = `${BINANCE_REST_BASE}?symbol=${encodeURIComponent(
+    const url = `${restBase}?symbol=${encodeURIComponent(
       symbol
     )}&interval=${encodeURIComponent(interval)}&limit=${clampedLimit}${endParam}`;
     const response = await fetch(url, { signal: controller.signal });
@@ -155,9 +167,16 @@ async function fetchBinanceChunk(
 async function fetchFromBinance(
   symbol: string,
   interval: MtfInterval,
-  limit: number
+  limit: number,
+  restBase: string = BINANCE_REST_BASE
 ): Promise<OhlcvCandle[] | null> {
-  const latestChunk = await fetchBinanceChunk(symbol, interval, Math.min(limit, 1000));
+  const latestChunk = await fetchBinanceChunk(
+    symbol,
+    interval,
+    Math.min(limit, 1000),
+    undefined,
+    restBase
+  );
   if (!latestChunk || latestChunk.length === 0) return null;
 
   if (limit <= 1000 || latestChunk.length < 1000) {
@@ -166,7 +185,13 @@ async function fetchFromBinance(
 
   const remaining = Math.min(1000, limit - latestChunk.length);
   const earliestTimeMs = latestChunk[0].time * 1000 - 1;
-  const olderChunk = await fetchBinanceChunk(symbol, interval, remaining, earliestTimeMs);
+  const olderChunk = await fetchBinanceChunk(
+    symbol,
+    interval,
+    remaining,
+    earliestTimeMs,
+    restBase
+  );
   if (!olderChunk || olderChunk.length === 0) {
     return latestChunk;
   }
@@ -278,14 +303,48 @@ export async function fetchOhlcvCandles(
   interval: MtfInterval,
   limit = 260
 ): Promise<OhlcvFetchResult> {
-  const binanceCandles = await fetchFromBinance(symbol, interval, limit);
-  if (binanceCandles && binanceCandles.length > 0) {
-    return { candles: binanceCandles, source: 'Binance', error: null };
+  const useFutures = isTradFiFuturesSymbol(symbol);
+
+  if (useFutures) {
+    const futuresCandles = await fetchFromBinance(
+      symbol,
+      interval,
+      limit,
+      BINANCE_FAPI_REST_BASE
+    );
+    if (futuresCandles && futuresCandles.length > 0) {
+      return { candles: futuresCandles, source: 'Binance', error: null };
+    }
+
+    // For Gold (XAUUSDT), fall back to globally unrestricted spot Paxos Gold (PAXGUSDT) if FAPI is blocked
+    if (symbol.toUpperCase() === 'XAUUSDT') {
+      const paxgCandles = await fetchFromBinance(
+        'PAXGUSDT',
+        interval,
+        limit,
+        BINANCE_REST_BASE
+      );
+      if (paxgCandles && paxgCandles.length > 0) {
+        return { candles: paxgCandles, source: 'Binance', error: null };
+      }
+    }
+  } else {
+    const binanceCandles = await fetchFromBinance(
+      symbol,
+      interval,
+      limit,
+      BINANCE_REST_BASE
+    );
+    if (binanceCandles && binanceCandles.length > 0) {
+      return { candles: binanceCandles, source: 'Binance', error: null };
+    }
   }
 
-  const okxCandles = await fetchFromOkx(symbol, interval, Math.min(limit, 300));
-  if (okxCandles && okxCandles.length > 0) {
-    return { candles: okxCandles, source: 'OKX', error: null };
+  if (symbol.toUpperCase() !== 'CLUSDT') {
+    const okxCandles = await fetchFromOkx(symbol, interval, Math.min(limit, 300));
+    if (okxCandles && okxCandles.length > 0) {
+      return { candles: okxCandles, source: 'OKX', error: null };
+    }
   }
 
   return {
@@ -308,13 +367,14 @@ export function subscribeLiveKline(
   let ws: WebSocket | null = null;
   let reconnectTimer: number | undefined;
   let isDisposed = false;
+  const wsBase = isTradFiFuturesSymbol(symbol) ? BINANCE_FAPI_WS_BASE : BINANCE_WS_BASE;
 
   const connect = () => {
     if (isDisposed) return;
 
     try {
       const stream = `${symbol.toLowerCase()}@kline_${interval}`;
-      ws = new WebSocket(`${BINANCE_WS_BASE}/${stream}`);
+      ws = new WebSocket(`${wsBase}/${stream}`);
 
       ws.onopen = () => {
         if (!isDisposed) onStatusChange?.(true);

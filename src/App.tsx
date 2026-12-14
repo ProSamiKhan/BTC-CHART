@@ -36,7 +36,9 @@ function readInitialUrlParams(): {
           (m) =>
             m.id.toLowerCase() === symbolParam ||
             m.label.toLowerCase() === symbolParam ||
-            m.signalSymbol?.toLowerCase() === symbolParam
+            m.shortLabel.toLowerCase() === symbolParam ||
+            m.signalSymbol?.toLowerCase() === symbolParam ||
+            (symbolParam === 'wti' && m.id === 'oil')
         )) ||
       DEFAULT_MARKET;
 
